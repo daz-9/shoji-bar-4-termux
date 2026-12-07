@@ -1,0 +1,83 @@
+name: Build shoji-bar-4 (Termux aarch64)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TERMUX_PREFIX: /data/data/com.termux/files/usr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl dpkg file pkg-config xz-utils
+
+      - name: Fetch Termux aarch64 sysroot (wayland + xkbcommon)
+        run: |
+          sudo mkdir -p "${TERMUX_PREFIX}"
+          sudo chown -R "$(id -u):$(id -g)" /data
+          python3 - <<'PY'
+          import os, subprocess, tempfile, urllib.request
+          BASE = "https://packages-cf.termux.dev/apt/termux-main"
+          idx = urllib.request.urlopen(f"{BASE}/dists/stable/main/binary-aarch64/Packages").read().decode()
+          pkgs = {}
+          for block in idx.split("\n\n"):
+              name = fn = None
+              for line in block.splitlines():
+                  if line.startswith("Package: "): name = line[9:].strip()
+                  elif line.startswith("Filename: "): fn = line[10:].strip()
+              if name and fn:
+                  pkgs[name] = fn
+          want = ["libwayland", "libxkbcommon", "libffi", "libexpat", "libxml2", "zlib", "libandroid-shmem"]
+          with tempfile.TemporaryDirectory() as td:
+              for p in want:
+                  if p not in pkgs:
+                      print(f"Skipping missing {p}")
+                      continue
+                  url = f"{BASE}/{pkgs[p]}"
+                  deb = os.path.join(td, f"{p}.deb")
+                  print(f"Fetching {p} -> {url}")
+                  urllib.request.urlretrieve(url, deb)
+                  subprocess.run(["dpkg-deb", "-x", deb, "/"], check=True)
+          PY
+          printf 'INPUT(-lc)\n' > "${TERMUX_PREFIX}/lib/librt.so"
+          printf 'INPUT(-lc)\n' > "${TERMUX_PREFIX}/lib/libpthread.so"
+
+      - name: Clone & patch AntiWebUI + shoji-bar-4
+        run: |
+          mkdir -p work
+          git clone --depth 1 https://github.com/bea4dev/AntiWebUI.git work/AntiWebUI
+          git clone --depth 1 https://github.com/bea4dev/shoji-bar-4.git work/shoji-bar-4
+          python3 scripts/patch.py work
+
+      - name: Cross-compile shoji-bar-4 for aarch64-linux-android
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* | sort -V | tail -n1)}}"
+          TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "Using NDK toolchain: $TOOLCHAIN"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export CXX_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang++"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export PKG_CONFIG_ALLOW_CROSS=1
+          export PKG_CONFIG_LIBDIR="${TERMUX_PREFIX}/lib/pkgconfig:${TERMUX_PREFIX}/share/pkgconfig"
+          export RUSTFLAGS="-L ${TERMUX_PREFIX}/lib -C link-arg=-Wl,-rpath,${TERMUX_PREFIX}/lib"
+          cd work/shoji-bar-4
+          cargo build --release --target aarch64-linux-android
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shoji-bar-4-termux-aarch64
+          path: work/shoji-bar-4/target/aarch64-linux-android/release/shoji-bar-4
