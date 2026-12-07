@@ -29,7 +29,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" /data
           python3 - <<'PY'
           import os, subprocess, tempfile
-          BASE = "https://packages-cf.termux.dev/apt/termux-main"
+          BASE = "https://mirror.bouwhuis.network/termux/termux-main"
           idx = subprocess.check_output(
               ["curl", "-fsSL", f"{BASE}/dists/stable/main/binary-aarch64/Packages"],
               text=True,
