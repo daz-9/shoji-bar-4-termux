@@ -28,9 +28,12 @@ jobs:
           sudo mkdir -p "${TERMUX_PREFIX}"
           sudo chown -R "$(id -u):$(id -g)" /data
           python3 - <<'PY'
-          import os, subprocess, tempfile, urllib.request
+          import os, subprocess, tempfile
           BASE = "https://packages-cf.termux.dev/apt/termux-main"
-          idx = urllib.request.urlopen(f"{BASE}/dists/stable/main/binary-aarch64/Packages").read().decode()
+          idx = subprocess.check_output(
+              ["curl", "-fsSL", f"{BASE}/dists/stable/main/binary-aarch64/Packages"],
+              text=True,
+          )
           pkgs = {}
           for block in idx.split("\n\n"):
               name = fn = None
@@ -48,7 +51,7 @@ jobs:
                   url = f"{BASE}/{pkgs[p]}"
                   deb = os.path.join(td, f"{p}.deb")
                   print(f"Fetching {p} -> {url}")
-                  urllib.request.urlretrieve(url, deb)
+                  subprocess.run(["curl", "-fsSL", url, "-o", deb], check=True)
                   subprocess.run(["dpkg-deb", "-x", deb, "/"], check=True)
           PY
           printf 'INPUT(-lc)\n' > "${TERMUX_PREFIX}/lib/librt.so"
