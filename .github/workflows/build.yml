@@ -29,26 +29,30 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" /data
           python3 - <<'PY'
           import os, subprocess, tempfile
-          BASE = "https://mirror.bouwhuis.network/termux/termux-main"
-          idx = subprocess.check_output(
-              ["curl", "-fsSL", f"{BASE}/dists/stable/main/binary-aarch64/Packages"],
-              text=True,
-          )
+          BASE = "https://mirror.bouwhuis.network/termux"
           pkgs = {}
-          for block in idx.split("\n\n"):
-              name = fn = None
-              for line in block.splitlines():
-                  if line.startswith("Package: "): name = line[9:].strip()
-                  elif line.startswith("Filename: "): fn = line[10:].strip()
-              if name and fn:
-                  pkgs[name] = fn
-          want = ["libwayland", "libxkbcommon", "libffi", "libexpat", "libxml2", "zlib", "libandroid-shmem"]
+          for repo, idx_path in [
+              ("termux-main", "dists/stable/main/binary-aarch64/Packages"),
+              ("termux-x11", "dists/x11/main/binary-aarch64/Packages"),
+          ]:
+              idx = subprocess.check_output(
+                  ["curl", "-fsSL", f"{BASE}/{repo}/{idx_path}"],
+                  text=True,
+              )
+              for block in idx.split("\n\n"):
+                  name = fn = None
+                  for line in block.splitlines():
+                      if line.startswith("Package: "): name = line[9:].strip()
+                      elif line.startswith("Filename: "): fn = line[10:].strip()
+                  if name and fn:
+                      pkgs[name] = f"{BASE}/{repo}/{fn}"
+          want = ["libwayland", "libxkbcommon", "libxcb", "libxau", "libxdmcp", "libffi", "libexpat", "libxml2", "zlib", "libandroid-shmem"]
           with tempfile.TemporaryDirectory() as td:
               for p in want:
                   if p not in pkgs:
                       print(f"Skipping missing {p}")
                       continue
-                  url = f"{BASE}/{pkgs[p]}"
+                  url = pkgs[p]
                   deb = os.path.join(td, f"{p}.deb")
                   print(f"Fetching {p} -> {url}")
                   subprocess.run(["curl", "-fsSL", url, "-o", deb], check=True)
