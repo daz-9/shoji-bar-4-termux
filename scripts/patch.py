@@ -74,16 +74,4 @@ pub fn authenticate(_user: &str, _password: String) -> Result<(), Refused> {
 }
 """
 )
-
-# 5. Double top bar height (38 -> 76) and triple quick settings width (396 -> 1188)
-placement_rs = shoji / "src" / "placement.rs"
-pt = placement_rs.read_text()
-assert "pub const HEIGHT: i32 = 38;" in pt
-placement_rs.write_text(pt.replace("pub const HEIGHT: i32 = 38;", "pub const HEIGHT: i32 = 76;"))
-
-qs_rs = shoji / "src" / "quick_settings.rs"
-qt = qs_rs.read_text()
-assert "const WIDTH: f32 = 396.0;" in qt
-qs_rs.write_text(qt.replace("const WIDTH: f32 = 396.0;", "const WIDTH: f32 = 1188.0;"))
-
-print("[patch] Patched shoji-bar-4 for SwayFX/Termux (2x bar height, 3x quick settings width)")
+print("[patch] Patched shoji-bar-4 for SwayFX/Termux")
